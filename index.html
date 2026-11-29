@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#8b1e1e">
+  <meta name="description" content="Flinders Island fire tracker: official emergency links, daily NASA satellite imagery, Sentinel-2 pass log, and a revisitable community history for the November 2026 bushfire.">
+  <title>Flinders Island Fire Tracker — November 2026</title>
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <link rel="preconnect" href="https://gibs.earthdata.nasa.gov" crossorigin>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root {
+      --bg: #14171c;
+      --bg-2: #1c2129;
+      --bg-3: #262c36;
+      --paper: #f4efe6;
+      --ink: #14171c;
+      --muted: #6b7280;
+      --line: #d8d1c6;
+      --ember: #c2410c;
+      --ember-2: #ea580c;
+      --gold: #f5c14a;
+      --sea: #0f766e;
+      --sea-2: #14b8a6;
+      --alert: #9f1239;
+      --alert-bg: #9f1239;
+      --ok: #047857;
+      --cloud: #64748b;
+      --pin: #f8fafc;
+      --shadow: 0 8px 28px rgba(0,0,0,.28);
+      --radius: 14px;
+      --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--paper); font-family: var(--font); }
+    body { min-height: 100vh; }
+    a { color: #5eead4; }
+    a:hover { color: #ccfbf1; }
+    .skip { position: absolute; left: -999px; top: 0; background: #fff; color: #000; padding: 8px 12px; z-index: 10000; }
+    .skip:focus { left: 8px; top: 8px; }
+
+    /* Emergency banner */
+    .emergency {
+      position: sticky; top: 0; z-index: 2000;
+      background: var(--alert-bg); color: #fff;
+      padding: 10px 16px 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.35);
+    }
+    .emergency strong { letter-spacing: .02em; }
+    .emergency p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; max-width: 1100px; }
+    .emergency .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .emergency a.btn-official {
+      display: inline-block; background: #fff; color: #9f1239; font-weight: 700;
+      text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 14px;
+    }
+    .emergency a.btn-official:hover { background: #ffe4e6; color: #881337; }
+    .emergency a.btn-call {
+      display: inline-block; background: #111; color: #fff; font-weight: 800;
+      text-decoration: none; padding: 8px 12px; border-radius: 8px; font-size: 14px;
+    }
+
+    header.app-head {
+      padding: 12px 16px 4px; max-width: 1400px; margin: 0 auto;
+    }
+    header.app-head h1 { margin: 0 0 6px; font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 750; letter-spacing: -.02em; }
+    header.app-head p.lead { margin: 0; color: #d6d3cd; max-width: 820px; line-height: 1.45; font-size: 15px; }
+    .meta-row { margin: 10px 0 0; font-size: 13px; color: #a8a29e; }
+
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 0 12px 40px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-top: 12px;
+    }
+    @media (min-width: 1100px) {
+      .layout { grid-template-columns: minmax(0, 1.45fr) minmax(340px, .9fr); align-items: start; }
+      .side { position: sticky; top: 92px; max-height: calc(100vh - 110px); overflow: auto; }
+    }
+
+    .map-card, .panel {
+      background: var(--bg-2);
+      border: 1px solid #2e3642;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .map-tools {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: end;
+      padding: 12px 12px 10px;
+    }
+    .tool { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .tool label, .chk { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #a8a29e; font-weight: 700; }
+    .tool select, .tool input[type="date"], .tool input[type="text"], .tool textarea, .panel input, .panel textarea, .panel select {
+      background: var(--bg-3); color: var(--paper); border: 1px solid #3f4a5a;
+      border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px;
+    }
+    .chk-row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding-bottom: 2px; }
+    .chk-row label { display: flex; align-items: center; gap: 6px; font-size: 13px; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--paper); cursor: pointer; }
+    .map-shell { position: relative; }
+    #map { height: min(50vh, 520px); min-height: 300px; width: 100%; background: #0b0d11; }
+    .scrubber {
+      padding: 10px 12px 14px; border-top: 1px solid #2e3642;
+      background: #181c23; border-radius: 0 0 var(--radius) var(--radius);
+    }
+    .scrubber .row { display: flex; align-items: center; gap: 8px; }
+    .scrubber input[type="range"] { flex: 1; accent-color: var(--ember-2); }
+    .day-label { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 8.6rem; }
+    .jump { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .btn, button.btn {
+      appearance: none; border: 0; cursor: pointer; font: inherit; font-weight: 700;
+      border-radius: 8px; padding: 8px 11px; font-size: 13px;
+      background: var(--bg-3); color: var(--paper); border: 1px solid #3f4a5a;
+    }
+    .btn:hover, button.btn:hover { background: #323a48; }
+    .btn.primary { background: var(--ember); border-color: #9a3412; color: #fff; }
+    .btn.primary:hover { background: #9a3412; }
+    .btn.sea { background: var(--sea); border-color: #115e59; color: #fff; }
+    .btn.sea:hover { background: #115e59; }
+    .btn.gold { background: var(--gold); border-color: #d4a017; color: #1c1408; }
+    .btn.small { padding: 5px 8px; font-size: 12px; font-weight: 650; }
+    .btn[disabled] { opacity: .5; cursor: not-allowed; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; color: #cbd5e1; background: #0f172a; border-radius: 999px;
+      padding: 4px 10px;
+    }
+    .map-tools { position: relative; }
+    #imgStatus { margin-left: 0; }
+    .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sea-2); }
+    .status-pill.warn .dot { background: var(--gold); }
+    .status-pill.err .dot { background: #fb7185; }
+
+    .legend {
+      position: absolute; left: 10px; bottom: 10px; z-index: 500;
+      background: rgba(20,23,28,.9); color: #fff; padding: 8px 10px; border-radius: 10px;
+      font-size: 12px; line-height: 1.45; backdrop-filter: blur(6px); max-width: 240px;
+    }
+    .legend b { display: block; margin-bottom: 4px; }
+    .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+    .notice { font-size: 12px; color: #e7e5e4; padding: 0 12px 8px; line-height: 1.4; }
+
+    .panel { padding: 14px 14px 16px; }
+    .panel h2 { margin: 0 0 8px; font-size: 1.05rem; }
+    .panel h3 { margin: 16px 0 8px; font-size: .92rem; color: #f5c14a; letter-spacing: .02em; text-transform: uppercase; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tabs button { flex: 1; min-width: 90px; }
+    .tabs button.active { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .pass { border: 1px solid #334155; background: #171b22; border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+    .pass.best { border-color: #b45309; background: linear-gradient(180deg, #2a1c10, #171b22 48%); }
+    .pass.selected { outline: 2px solid var(--sea-2); }
+    .pass .when { font-weight: 750; font-size: 14px; }
+    .pass .sub { color: #a8a29e; font-size: 12.5px; margin-top: 2px; }
+    .tiles { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 6px; }
+    .tile {
+      font-size: 11px; font-family: var(--mono); background: #0f172a; border-radius: 6px;
+      padding: 3px 6px; border: 1px solid #334155;
+    }
+    .tile.clear { border-color: #047857; color: #6ee7b7; }
+    .tile.part { border-color: #d97706; color: #fcd34d; }
+    .tile.cloud { border-color: #64748b; color: #cbd5e1; }
+    .pass-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .thumb-row { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; }
+    .thumb-row img { height: 72px; width: 72px; object-fit: cover; border-radius: 8px; background: #0b0d11; border: 1px solid #334155; }
+
+    .log-item { border-left: 3px solid #3f4a5a; padding: 8px 0 8px 10px; margin: 0 0 8px; }
+    .log-item.fire { border-color: var(--ember-2); }
+    .log-item.sat { border-color: var(--sea-2); }
+    .log-item.note { border-color: var(--gold); }
+    .log-item .k { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #a8a29e; font-weight: 700; }
+    .log-item .t { font-weight: 750; margin: 2px 0; }
+    .log-item p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.45; color: #e7e5e4; }
+    .log-item .src { font-size: 12px; color: #a8a29e; margin-top: 4px; }
+
+    .form-grid { display: grid; gap: 8px; }
+    .help { font-size: 12.5px; color: #a8a29e; line-height: 1.45; }
+    footer { max-width: 1400px; margin: 0 auto; padding: 8px 16px 28px; color: #a8a29e; font-size: 12.5px; line-height: 1.5; }
+    .leaflet-container { font-family: var(--font); background: #0b0d11; }
+    .leaflet-popup-content-wrapper { background: #1c2129; color: #f4efe6; border-radius: 12px; }
+    .leaflet-popup-tip { background: #1c2129; }
+    .leaflet-popup-content { margin: 10px 12px; font-size: 13.5px; line-height: 1.45; }
+    .leaflet-popup-content a { color: #5eead4; }
+    .leaflet-control-attribution { font-size: 10px; background: rgba(20,23,28,.8); color: #d6d3cd; }
+    .leaflet-control-attribution a { color: #5eead4; }
+    .pin-label { font-weight: 700; }
+    .evac-icon, .det-icon, .comm-icon, .peak-icon {
+      background: none; border: 0;
+    }
+    #apiStatus { min-height: 1.2em; font-size: 12.5px; color: #cbd5e1; margin: 6px 0 8px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#map">Skip to map</a>
+
+  <div class="emergency" role="alert">
+    <strong>Emergency information — satellite imagery is for situational awareness only.</strong>
+    <p>Always check official advice before you act or travel. In a life-threatening emergency call <strong>000</strong>. Imagery and this log are not an official Tasmania Fire Service fire-ground map or evacuation instruction.</p>
+    <div class="links">
+      <a class="btn-official" href="https://www.alert.tas.gov.au/" target="_blank" rel="noopener">TasALERT — official warnings</a>
+      <a class="btn-official" href="https://www.fire.tas.gov.au/" target="_blank" rel="noopener">Tasmania Fire Service</a>
+      <a class="btn-call" href="tel:000">Call 000</a>
+    </div>
+  </div>
+
+  <header class="app-head">
+    <h1>Flinders Island Fire Tracker</h1>
+    <p class="lead">A community view of the November 2026 bushfire on Flinders Island, Tasmania: daily NASA satellite layers, every confirmed Sentinel-2 overpass, and a revisitable history you can add to and share.</p>
+    <p class="meta-row">Pre-loaded catalogue: Sentinel-2 L2A from 20 Oct to 29 Nov 2026 (Copernicus Data Space). Daily map layers update for the date you pick, including today when NASA has published it. Tasmania times are AEDT (UTC+11); AEST (UTC+10) is also shown for Queensland.</p>
+  </header>
+
+  <div class="wrap">
+    <div class="layout">
+      <section class="map-card" aria-label="Interactive map">
+        <div class="map-tools">
+          <div class="tool">
+            <label for="baseLayer">Base map</label>
+            <select id="baseLayer">
+              <option value="gibs-n20" selected>NASA daily — VIIRS NOAA-20 true colour</option>
+              <option value="gibs-n21">NASA daily — VIIRS NOAA-21 true colour</option>
+              <option value="gibs-modis">NASA daily — MODIS Terra true colour</option>
+              <option value="gibs-snpp">NASA daily — VIIRS Suomi NPP true colour</option>
+              <option value="esri">ESRI satellite (latest, not dated)</option>
+              <option value="osm">OpenStreetMap</option>
+            </select>
+          </div>
+          <div class="tool">
+            <label for="datePick">Map date</label>
+            <input type="date" id="datePick" min="2026-10-30">
+          </div>
+          <div class="tool">
+            <span class="chk">Overlays</span>
+            <div class="chk-row">
+              <label><input type="checkbox" id="hotDay" checked> VIIRS 375 m hotspots (day)</label>
+              <label><input type="checkbox" id="hotNight" checked> VIIRS 375 m hotspots (night)</label>
+              <label><input type="checkbox" id="showZone" checked> Indicative impact area</label>
+              <label><input type="checkbox" id="compare"> Compare with 30 Oct pre-fire</label>
+            </div>
+          </div>
+          <span id="imgStatus" class="status-pill"><span class="dot"></span><span id="imgStatusText">Loading map…</span></span>
+        </div>
+        <p class="notice" id="compareNote">Default daily layer is NOAA-20 VIIRS (Suomi NPP true-colour tiles stop at 2 Nov 2026 in GIBS). Thermal hotspots are NOAA-20 375 m day/night. The orange outline is an indicative area from public reports — <strong>not</strong> an official TFS perimeter. Use the date bar under the map to step day by day.</p>
+        <div class="map-shell">
+          <div id="map" role="application" aria-label="Flinders Island satellite map"></div>
+          <div class="legend">
+            <b>Map key</b>
+            <div><span class="sw" style="background:#ea580c"></span>Community / locality</div>
+            <div><span class="sw" style="background:#14b8a6"></span>Landmark</div>
+            <div><span class="sw" style="background:#2563eb"></span>Evacuation centre (Whitemark)</div>
+            <div><span class="sw" style="background:#facc15"></span>24 Nov Firewatch detection</div>
+            <div><span class="sw" style="background:#fb7185;border-radius:2px"></span>VIIRS thermal hotspot</div>
+          </div>
+        </div>
+        <div class="scrubber">
+          <div class="row">
+            <button class="btn small" id="prevDay" type="button" aria-label="Previous day">◀</button>
+            <input type="range" id="dateRange" min="0" step="1" aria-label="Date scrubber">
+            <button class="btn small" id="nextDay" type="button" aria-label="Next day">▶</button>
+            <div class="day-label" id="dayLabel">—</div>
+          </div>
+          <div class="jump">
+            <button class="btn small" type="button" data-jump="2026-10-30">30 Oct baseline</button>
+            <button class="btn small" type="button" data-jump="2026-11-16">16 Nov clear</button>
+            <button class="btn small" type="button" data-jump="2026-11-19">19 Nov ignition day</button>
+            <button class="btn small gold" type="button" data-jump="2026-11-24">24 Nov clearest fire pass</button>
+            <button class="btn small" type="button" data-jump="today">Today</button>
+            <button class="btn small sea" type="button" id="zoomIsland">Whole island</button>
+            <button class="btn small sea" type="button" id="zoomNorth">Northern fire area</button>
+            <button class="btn small sea" type="button" id="zoomEvac">Evacuation centre</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <div class="panel">
+          <div class="tabs" role="tablist">
+            <button class="btn active" role="tab" aria-selected="true" data-tab="passes">Sentinel-2 passes</button>
+            <button class="btn" role="tab" aria-selected="false" data-tab="log">Historical log</button>
+            <button class="btn" role="tab" aria-selected="false" data-tab="notes">Add / share</button>
+          </div>
+
+          <div id="tab-passes" class="tab-panel active">
+            <h2>Live Sentinel-2 pass finder</h2>
+            <p class="help">Every L2A scene found over Flinders Island in the Copernicus catalogue is listed below. Open a pass in Copernicus Browser for full-resolution <strong>True Colour</strong> or <strong>SWIR</strong> (useful for burn scars). Quicklooks load from the public CDSE thumbnail service.</p>
+            <button class="btn primary" type="button" id="checkPasses">Check for new Sentinel-2 passes</button>
+            <div id="apiStatus" aria-live="polite"></div>
+            <div id="passList"></div>
+          </div>
+
+          <div id="tab-log" class="tab-panel">
+            <h2>Revisitable historical log</h2>
+            <p class="help">Officially reported milestones, each Sentinel-2 pass, and any notes saved on this device. Figures can be revised as agencies remap the fire — treat hectare counts as reported at the time, not a live official total.</p>
+            <div id="logList"></div>
+          </div>
+
+          <div id="tab-notes" class="tab-panel">
+            <h2>Community observations</h2>
+            <p class="help">Notes are stored only in this browser (<code>localStorage</code>). Export a JSON file to keep a backup or share with a neighbour; import to merge another archive into this device.</p>
+            <form id="noteForm" class="form-grid">
+              <label>Your name or initials (optional)<input type="text" id="noteAuthor" maxlength="80" placeholder="e.g. coordinator initials"></label>
+              <label>Related date<input type="date" id="noteDate" min="2026-10-20"></label>
+              <label>Observation<textarea id="noteText" rows="4" required maxlength="2000" placeholder="What did you see, and roughly where? Do not post official instructions here — use TasALERT for that."></textarea></label>
+              <button class="btn primary" type="submit">Save note on this device</button>
+            </form>
+            <div class="jump" style="margin-top:12px">
+              <button class="btn sea" type="button" id="exportLog">Export log (JSON)</button>
+              <label class="btn" for="importLog">Import log (JSON)</label>
+              <input id="importLog" class="sr-only" type="file" accept="application/json,.json">
+            </div>
+            <p id="ioStatus" class="help" style="margin-top:8px"></p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <footer>
+    Built for Flinders Island residents as a situational-awareness aid. Sentinel-2 catalogue: Copernicus Data Space Ecosystem (no login for search). Daily tiles and thermal hotspots: NASA GIBS / FIRMS (NOAA-20 VIIRS), no API key. Place coordinates: OpenStreetMap Nominatim and Overpass, November 2026. Evacuation centre: Flinders Council / Tasmania Fire Service — Flinders Arts and Entertainment Centre, 9 Patrick Street, Whitemark (pin is the OpenStreetMap centreline of Patrick Street). Indicative impact area is compiled from public TFS warning place-names and news reports; it is not a fire perimeter. Always follow TasALERT and TFS.
+  </footer>
+
+  <script type="application/json" id="seed-json">[{"id":"S2B_MSIL2A_20261020T000219_N0513_R030_T55HFS_20261020T023915","product":"S2B_MSIL2A_20261020T000219_N0513_R030_T55HFS_20261020T023915.SAFE","uuid":"78231f6f-1df4-4ce2-99a7-454fcaa765a6","utc":"2026-10-20T00:02:19.025000Z","aedt":"2026-10-20 11:02:19 AEDT","aest":"2026-10-20 10:02:19 AEST","date":"2026-10-20","cloud":14.16,"platform":"sentinel-2b","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(609c1cd7-6db2-49b3-b4af-5e120a72a454)/$value"},{"id":"S2B_MSIL2A_20261020T000219_N0513_R030_T55HES_20261020T023915","product":"S2B_MSIL2A_20261020T000219_N0513_R030_T55HES_20261020T023915.SAFE","uuid":"2310be78-e69f-4e19-abd1-26ddee617493","utc":"2026-10-20T00:02:19.025000Z","aedt":"2026-10-20 11:02:19 AEDT","aest":"2026-10-20 10:02:19 AEST","date":"2026-10-20","cloud":63.81,"platform":"sentinel-2b","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(f887d4f8-ea12-4b0b-bce9-b264cfb82a38)/$value"},{"id":"S2B_MSIL2A_20261020T000219_N0513_R030_T55GFR_20261020T023915","product":"S2B_MSIL2A_20261020T000219_N0513_R030_T55GFR_20261020T023915.SAFE","uuid":"df31e9b7-8d3a-4920-986b-383cf9a5fc33","utc":"2026-10-20T00:02:19.025000Z","aedt":"2026-10-20 11:02:19 AEDT","aest":"2026-10-20 10:02:19 AEST","date":"2026-10-20","cloud":25.95,"platform":"sentinel-2b","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(03af5d3e-4a12-43a8-91c2-34a3390ee318)/$value"},{"id":"S2B_MSIL2A_20261020T000219_N0513_R030_T55GER_20261020T023915","product":"S2B_MSIL2A_20261020T000219_N0513_R030_T55GER_20261020T023915.SAFE","uuid":"602d5dca-daa0-496f-8a4c-0325410cd5b3","utc":"2026-10-20T00:02:19.025000Z","aedt":"2026-10-20 11:02:19 AEDT","aest":"2026-10-20 10:02:19 AEST","date":"2026-10-20","cloud":77.74,"platform":"sentinel-2b","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(bdbc5a59-34c5-4081-8e63-8ee0ab8a4719)/$value"},{"id":"S2A_MSIL2A_20261020T001241_N0513_R073_T55HES_20261020T024809","product":"S2A_MSIL2A_20261020T001241_N0513_R073_T55HES_20261020T024809.SAFE","uuid":"98b01909-a8e7-4cb9-b8a2-aaa442c9e95c","utc":"2026-10-20T00:12:41.024000Z","aedt":"2026-10-20 11:12:41 AEDT","aest":"2026-10-20 10:12:41 AEST","date":"2026-10-20","cloud":69.75,"platform":"sentinel-2a","orbit":73,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,147.94341704046604,-38.84334888855029],"isl":0.0129,"north":0.0129,"nodata":37.48,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(59e44fd1-6c6a-42f0-86bd-9084c43acffe)/$value"},{"id":"S2C_MSIL2A_20261025T000221_N0513_R030_T55HFS_20261025T021603","product":"S2C_MSIL2A_20261025T000221_N0513_R030_T55HFS_20261025T021603.SAFE","uuid":"e4474851-8aba-4e2b-9487-54e2a745803b","utc":"2026-10-25T00:02:21.025000Z","aedt":"2026-10-25 11:02:21 AEDT","aest":"2026-10-25 10:02:21 AEST","date":"2026-10-25","cloud":95.44,"platform":"sentinel-2c","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(1d4499de-3312-42f7-93b4-4b07dc5f0c86)/$value"},{"id":"S2C_MSIL2A_20261025T000221_N0513_R030_T55HES_20261025T021603","product":"S2C_MSIL2A_20261025T000221_N0513_R030_T55HES_20261025T021603.SAFE","uuid":"a8a88cb7-88a5-46e8-b4ad-d84c045eeabc","utc":"2026-10-25T00:02:21.025000Z","aedt":"2026-10-25 11:02:21 AEDT","aest":"2026-10-25 10:02:21 AEST","date":"2026-10-25","cloud":100.0,"platform":"sentinel-2c","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(b7650b92-8aba-4e0c-b090-3f18c0612a4f)/$value"},{"id":"S2C_MSIL2A_20261025T000221_N0513_R030_T55GFR_20261025T021603","product":"S2C_MSIL2A_20261025T000221_N0513_R030_T55GFR_20261025T021603.SAFE","uuid":"a7951592-def7-456b-9d14-312ba12d0d38","utc":"2026-10-25T00:02:21.025000Z","aedt":"2026-10-25 11:02:21 AEDT","aest":"2026-10-25 10:02:21 AEST","date":"2026-10-25","cloud":100.0,"platform":"sentinel-2c","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(9d275823-6927-4bde-acfb-2cae9111d51b)/$value"},{"id":"S2C_MSIL2A_20261025T000221_N0513_R030_T55GER_20261025T021603","product":"S2C_MSIL2A_20261025T000221_N0513_R030_T55GER_20261025T021603.SAFE","uuid":"b9f9465c-0cc8-48c8-9c4e-29ce5c1cc3cd","utc":"2026-10-25T00:02:21.025000Z","aedt":"2026-10-25 11:02:21 AEDT","aest":"2026-10-25 10:02:21 AEST","date":"2026-10-25","cloud":100.0,"platform":"sentinel-2c","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(d6c8eb53-482d-4b08-9780-5ce3350f7aaf)/$value"},{"id":"S2A_MSIL2A_20261027T000311_N0513_R030_T55HFS_20261027T024003","product":"S2A_MSIL2A_20261027T000311_N0513_R030_T55HFS_20261027T024003.SAFE","uuid":"a19c298d-45d9-4ad2-ba8f-c5a2d95f16db","utc":"2026-10-27T00:03:11.024000Z","aedt":"2026-10-27 11:03:11 AEDT","aest":"2026-10-27 10:03:11 AEST","date":"2026-10-27","cloud":67.6,"platform":"sentinel-2a","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(62a62483-3c64-4574-9658-dfc93667abd1)/$value"},{"id":"S2A_MSIL2A_20261027T000311_N0513_R030_T55HES_20261027T024003","product":"S2A_MSIL2A_20261027T000311_N0513_R030_T55HES_20261027T024003.SAFE","uuid":"351e6caf-feda-4e3b-83a1-1bf365f13c13","utc":"2026-10-27T00:03:11.024000Z","aedt":"2026-10-27 11:03:11 AEDT","aest":"2026-10-27 10:03:11 AEST","date":"2026-10-27","cloud":59.99,"platform":"sentinel-2a","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(742dd4a5-42bc-43e9-bbce-d35740ead6c0)/$value"},{"id":"S2A_MSIL2A_20261027T000311_N0513_R030_T55GFR_20261027T024003","product":"S2A_MSIL2A_20261027T000311_N0513_R030_T55GFR_20261027T024003.SAFE","uuid":"21578b54-5c2a-4f5d-8fcb-11c67c2bb419","utc":"2026-10-27T00:03:11.024000Z","aedt":"2026-10-27 11:03:11 AEDT","aest":"2026-10-27 10:03:11 AEST","date":"2026-10-27","cloud":41.89,"platform":"sentinel-2a","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(5e43f654-1f5d-45ad-839b-683c017af85a)/$value"},{"id":"S2A_MSIL2A_20261027T000311_N0513_R030_T55GER_20261027T024003","product":"S2A_MSIL2A_20261027T000311_N0513_R030_T55GER_20261027T024003.SAFE","uuid":"8a5a676e-7e3e-461b-8e3b-9a77041f360b","utc":"2026-10-27T00:03:11.024000Z","aedt":"2026-10-27 11:03:11 AEDT","aest":"2026-10-27 10:03:11 AEST","date":"2026-10-27","cloud":37.07,"platform":"sentinel-2a","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(63bdca7e-1235-4833-b23c-2ec70454866b)/$value"},{"id":"S2C_MSIL2A_20261028T001111_N0513_R073_T55HES_20261028T034602","product":"S2C_MSIL2A_20261028T001111_N0513_R073_T55HES_20261028T034602.SAFE","uuid":"8daa93eb-43b5-49ec-807b-a7bee84c9e1d","utc":"2026-10-28T00:11:11.025000Z","aedt":"2026-10-28 11:11:11 AEDT","aest":"2026-10-28 10:11:11 AEST","date":"2026-10-28","cloud":77.1,"platform":"sentinel-2c","orbit":73,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,147.94207518889672,-38.84335615332348],"isl":0.0127,"north":0.0127,"nodata":37.76,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(9d27f3cf-4404-4012-b737-ec92b48ab86b)/$value"},{"id":"S2B_MSIL2A_20261030T000219_N0513_R030_T55HFS_20261030T024226","product":"S2B_MSIL2A_20261030T000219_N0513_R030_T55HFS_20261030T024226.SAFE","uuid":"63fa4a2c-17d6-44a4-8c6a-1446a2f3051c","utc":"2026-10-30T00:02:19.024000Z","aedt":"2026-10-30 11:02:19 AEDT","aest":"2026-10-30 10:02:19 AEST","date":"2026-10-30","cloud":24.93,"platform":"sentinel-2b","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(3f9dcd00-2ab0-498c-9b85-712a8c5cad90)/$value"},{"id":"S2B_MSIL2A_20261030T000219_N0513_R030_T55HES_20261030T024226","product":"S2B_MSIL2A_20261030T000219_N0513_R030_T55HES_20261030T024226.SAFE","uuid":"4430acec-59bc-4adf-b81e-3e5795d1899b","utc":"2026-10-30T00:02:19.024000Z","aedt":"2026-10-30 11:02:19 AEDT","aest":"2026-10-30 10:02:19 AEST","date":"2026-10-30","cloud":29.86,"platform":"sentinel-2b","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(650ae279-7c8b-4b70-abd7-577f60b0aa36)/$value"},{"id":"S2B_MSIL2A_20261030T000219_N0513_R030_T55GFR_20261030T024226","product":"S2B_MSIL2A_20261030T000219_N0513_R030_T55GFR_20261030T024226.SAFE","uuid":"8cb05f34-008e-4566-9a79-5b4fc8ec3bad","utc":"2026-10-30T00:02:19.024000Z","aedt":"2026-10-30 11:02:19 AEDT","aest":"2026-10-30 10:02:19 AEST","date":"2026-10-30","cloud":0.61,"platform":"sentinel-2b","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(64e5a23e-8e2a-4d63-861d-1ea34be64c08)/$value"},{"id":"S2B_MSIL2A_20261030T000219_N0513_R030_T55GER_20261030T024226","product":"S2B_MSIL2A_20261030T000219_N0513_R030_T55GER_20261030T024226.SAFE","uuid":"80317236-802a-43ff-9506-109e2a0a8378","utc":"2026-10-30T00:02:19.024000Z","aedt":"2026-10-30 11:02:19 AEDT","aest":"2026-10-30 10:02:19 AEST","date":"2026-10-30","cloud":12.21,"platform":"sentinel-2b","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(e9c7c4cf-9f26-452e-b4d6-0247cf8a2bc7)/$value"},{"id":"S2C_MSIL2A_20261104T000221_N0513_R030_T55HFS_20261104T021500","product":"S2C_MSIL2A_20261104T000221_N0513_R030_T55HFS_20261104T021500.SAFE","uuid":"b232d64a-a4c4-48c6-af6f-08c2f884f9d1","utc":"2026-11-04T00:02:21.025000Z","aedt":"2026-11-04 11:02:21 AEDT","aest":"2026-11-04 10:02:21 AEST","date":"2026-11-04","cloud":95.94,"platform":"sentinel-2c","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(f3680726-ac5a-4253-9742-4bf650387f1d)/$value"},{"id":"S2C_MSIL2A_20261104T000221_N0513_R030_T55HES_20261104T021500","product":"S2C_MSIL2A_20261104T000221_N0513_R030_T55HES_20261104T021500.SAFE","uuid":"578f2448-57e5-4615-b188-88bb92c313ea","utc":"2026-11-04T00:02:21.025000Z","aedt":"2026-11-04 11:02:21 AEDT","aest":"2026-11-04 10:02:21 AEST","date":"2026-11-04","cloud":82.7,"platform":"sentinel-2c","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(2c34b100-d529-4c14-8f31-d49428d87b80)/$value"},{"id":"S2C_MSIL2A_20261104T000221_N0513_R030_T55GFR_20261104T021500","product":"S2C_MSIL2A_20261104T000221_N0513_R030_T55GFR_20261104T021500.SAFE","uuid":"e2d6c0e9-bdf5-4796-be91-769673236972","utc":"2026-11-04T00:02:21.025000Z","aedt":"2026-11-04 11:02:21 AEDT","aest":"2026-11-04 10:02:21 AEST","date":"2026-11-04","cloud":97.81,"platform":"sentinel-2c","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(f32ddf48-a356-481a-a6e3-f6dcc982f150)/$value"},{"id":"S2C_MSIL2A_20261104T000221_N0513_R030_T55GER_20261104T021500","product":"S2C_MSIL2A_20261104T000221_N0513_R030_T55GER_20261104T021500.SAFE","uuid":"60642501-024b-4ad6-ba1f-120fbda7821b","utc":"2026-11-04T00:02:21.025000Z","aedt":"2026-11-04 11:02:21 AEDT","aest":"2026-11-04 10:02:21 AEST","date":"2026-11-04","cloud":90.47,"platform":"sentinel-2c","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(c491a89e-cf77-4efa-85fa-b662fc99a3f5)/$value"},{"id":"S2C_MSIL2A_20261107T001111_N0513_R073_T55HES_20261107T035304","product":"S2C_MSIL2A_20261107T001111_N0513_R073_T55HES_20261107T035304.SAFE","uuid":"78d8aad3-a89a-47a5-ac98-cd564c701dcc","utc":"2026-11-07T00:11:11.025000Z","aedt":"2026-11-07 11:11:11 AEDT","aest":"2026-11-07 10:11:11 AEST","date":"2026-11-07","cloud":20.72,"platform":"sentinel-2c","orbit":73,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,147.94666629918424,-38.84333129709072],"isl":0.0133,"north":0.0133,"nodata":37.4,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(a7fd798f-d60b-4b8d-a717-8e6c4412196e)/$value"},{"id":"S2B_MSIL2A_20261109T000219_N0513_R030_T55HFS_20261109T031221","product":"S2B_MSIL2A_20261109T000219_N0513_R030_T55HFS_20261109T031221.SAFE","uuid":"06211e77-6e50-4d57-a3c0-428cad62b435","utc":"2026-11-09T00:02:19.024000Z","aedt":"2026-11-09 11:02:19 AEDT","aest":"2026-11-09 10:02:19 AEST","date":"2026-11-09","cloud":91.74,"platform":"sentinel-2b","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(478a8539-0ff8-4d4c-a34c-cf5a4015ac7a)/$value"},{"id":"S2B_MSIL2A_20261109T000219_N0513_R030_T55HES_20261109T031221","product":"S2B_MSIL2A_20261109T000219_N0513_R030_T55HES_20261109T031221.SAFE","uuid":"b36f28a3-b309-4ac5-bd25-ec4ecf1c9e8e","utc":"2026-11-09T00:02:19.024000Z","aedt":"2026-11-09 11:02:19 AEDT","aest":"2026-11-09 10:02:19 AEST","date":"2026-11-09","cloud":92.31,"platform":"sentinel-2b","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(51e6fd2b-be1d-42ce-a617-799b3b481ab3)/$value"},{"id":"S2B_MSIL2A_20261109T000219_N0513_R030_T55GFR_20261109T031221","product":"S2B_MSIL2A_20261109T000219_N0513_R030_T55GFR_20261109T031221.SAFE","uuid":"8f03b5df-f368-4421-9ae1-de0325007d67","utc":"2026-11-09T00:02:19.024000Z","aedt":"2026-11-09 11:02:19 AEDT","aest":"2026-11-09 10:02:19 AEST","date":"2026-11-09","cloud":97.4,"platform":"sentinel-2b","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(eefd6dbb-688a-4a49-b6dd-6aee7d52ebcb)/$value"},{"id":"S2B_MSIL2A_20261109T000219_N0513_R030_T55GER_20261109T031221","product":"S2B_MSIL2A_20261109T000219_N0513_R030_T55GER_20261109T031221.SAFE","uuid":"03e8aaf8-f74d-4d53-8525-4ff3b18fe406","utc":"2026-11-09T00:02:19.024000Z","aedt":"2026-11-09 11:02:19 AEDT","aest":"2026-11-09 10:02:19 AEST","date":"2026-11-09","cloud":99.02,"platform":"sentinel-2b","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(f709f098-8c6f-40f0-895b-9d58ab2ec0b2)/$value"},{"id":"S2A_MSIL2A_20261109T001241_N0513_R073_T55HES_20261109T025003","product":"S2A_MSIL2A_20261109T001241_N0513_R073_T55HES_20261109T025003.SAFE","uuid":"bbb1550c-575b-4f1c-a082-84788b947cd0","utc":"2026-11-09T00:12:41.024000Z","aedt":"2026-11-09 11:12:41 AEDT","aest":"2026-11-09 10:12:41 AEST","date":"2026-11-09","cloud":89.09,"platform":"sentinel-2a","orbit":73,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,147.94708426452067,-38.843329034229875],"isl":0.0134,"north":0.0134,"nodata":37.15,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(318f24c1-ab7b-41b6-9a10-96e27634bfdc)/$value"},{"id":"S2B_MSIL2A_20261112T001109_N0513_R073_T55HES_20261112T043258","product":"S2B_MSIL2A_20261112T001109_N0513_R073_T55HES_20261112T043258.SAFE","uuid":"69a1da15-2d87-4b60-8f8c-319c9eb1b022","utc":"2026-11-12T00:11:09.024000Z","aedt":"2026-11-12 11:11:09 AEDT","aest":"2026-11-12 10:11:09 AEST","date":"2026-11-12","cloud":1.83,"platform":"sentinel-2b","orbit":73,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,147.94589880696233,-38.8433354522872],"isl":0.0132,"north":0.0132,"nodata":37.49,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(c3776718-f9b8-4ba1-a959-0b99c86d5fac)/$value"},{"id":"S2C_MSIL2A_20261114T000221_N0513_R030_T55HFS_20261114T021614","product":"S2C_MSIL2A_20261114T000221_N0513_R030_T55HFS_20261114T021614.SAFE","uuid":"33311d64-3e84-49d7-b3c8-3af4b21d9861","utc":"2026-11-14T00:02:21.024000Z","aedt":"2026-11-14 11:02:21 AEDT","aest":"2026-11-14 10:02:21 AEST","date":"2026-11-14","cloud":99.68,"platform":"sentinel-2c","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(570471c6-9d44-4bfa-acfc-d37d2a40b15d)/$value"},{"id":"S2C_MSIL2A_20261114T000221_N0513_R030_T55HES_20261114T021614","product":"S2C_MSIL2A_20261114T000221_N0513_R030_T55HES_20261114T021614.SAFE","uuid":"cbbabf2e-a11a-4a81-81f3-1579c305f87a","utc":"2026-11-14T00:02:21.024000Z","aedt":"2026-11-14 11:02:21 AEDT","aest":"2026-11-14 10:02:21 AEST","date":"2026-11-14","cloud":97.55,"platform":"sentinel-2c","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(5f9d7d0e-0602-436e-910f-703e78e74057)/$value"},{"id":"S2C_MSIL2A_20261114T000221_N0513_R030_T55GFR_20261114T021614","product":"S2C_MSIL2A_20261114T000221_N0513_R030_T55GFR_20261114T021614.SAFE","uuid":"bf1ae0df-955a-44de-9056-63439c87d7e2","utc":"2026-11-14T00:02:21.024000Z","aedt":"2026-11-14 11:02:21 AEDT","aest":"2026-11-14 10:02:21 AEST","date":"2026-11-14","cloud":97.39,"platform":"sentinel-2c","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(ce7976f8-f1f3-4e96-924a-554b1dfb57fb)/$value"},{"id":"S2C_MSIL2A_20261114T000221_N0513_R030_T55GER_20261114T021614","product":"S2C_MSIL2A_20261114T000221_N0513_R030_T55GER_20261114T021614.SAFE","uuid":"d915e186-017f-47d3-8c5c-69b80031d289","utc":"2026-11-14T00:02:21.024000Z","aedt":"2026-11-14 11:02:21 AEDT","aest":"2026-11-14 10:02:21 AEST","date":"2026-11-14","cloud":94.72,"platform":"sentinel-2c","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(e9ab15d4-b4cd-46d5-8880-bc10b5760df1)/$value"},{"id":"S2A_MSIL2A_20261116T000311_N0513_R030_T55HFS_20261116T023407","product":"S2A_MSIL2A_20261116T000311_N0513_R030_T55HFS_20261116T023407.SAFE","uuid":"f66f6c6f-beb3-4fa0-905a-a8531fb146e6","utc":"2026-11-16T00:03:11.024000Z","aedt":"2026-11-16 11:03:11 AEDT","aest":"2026-11-16 10:03:11 AEST","date":"2026-11-16","cloud":24.74,"platform":"sentinel-2a","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(c88e77d9-c593-49cf-a9b3-885720d93748)/$value"},{"id":"S2A_MSIL2A_20261116T000311_N0513_R030_T55HES_20261116T023407","product":"S2A_MSIL2A_20261116T000311_N0513_R030_T55HES_20261116T023407.SAFE","uuid":"e3015674-013c-4b50-9f3d-a87b3085cd0b","utc":"2026-11-16T00:03:11.024000Z","aedt":"2026-11-16 11:03:11 AEDT","aest":"2026-11-16 10:03:11 AEST","date":"2026-11-16","cloud":9.4,"platform":"sentinel-2a","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(d654cebd-1f13-4c94-b134-04c687b05c39)/$value"},{"id":"S2A_MSIL2A_20261116T000311_N0513_R030_T55GFR_20261116T023407","product":"S2A_MSIL2A_20261116T000311_N0513_R030_T55GFR_20261116T023407.SAFE","uuid":"66ab3555-2481-4a96-a780-31e1716f58a5","utc":"2026-11-16T00:03:11.024000Z","aedt":"2026-11-16 11:03:11 AEDT","aest":"2026-11-16 10:03:11 AEST","date":"2026-11-16","cloud":4.14,"platform":"sentinel-2a","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(74841917-6647-4f00-98fb-c538bd766092)/$value"},{"id":"S2A_MSIL2A_20261116T000311_N0513_R030_T55GER_20261116T023407","product":"S2A_MSIL2A_20261116T000311_N0513_R030_T55GER_20261116T023407.SAFE","uuid":"f3d82171-6b84-4207-92d3-2dbd02cd9cbd","utc":"2026-11-16T00:03:11.024000Z","aedt":"2026-11-16 11:03:11 AEDT","aest":"2026-11-16 10:03:11 AEST","date":"2026-11-16","cloud":7.83,"platform":"sentinel-2a","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(7405ccda-3d91-4573-842b-df21d5ddbf40)/$value"},{"id":"S2C_MSIL2A_20261117T001111_N0513_R073_T55HES_20261117T034755","product":"S2C_MSIL2A_20261117T001111_N0513_R073_T55HES_20261117T034755.SAFE","uuid":"0d476106-93d4-4899-92f0-49b7fd7bf9e8","utc":"2026-11-17T00:11:11.025000Z","aedt":"2026-11-17 11:11:11 AEDT","aest":"2026-11-17 10:11:11 AEST","date":"2026-11-17","cloud":61.9,"platform":"sentinel-2c","orbit":73,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,147.94097196255998,-38.84336212618165],"isl":0.0125,"north":0.0125,"nodata":37.84,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(17407bc1-ed26-4d0d-a737-4fe141f51893)/$value"},{"id":"S2B_MSIL2A_20261119T000219_N0513_R030_T55HFS_20261119T023555","product":"S2B_MSIL2A_20261119T000219_N0513_R030_T55HFS_20261119T023555.SAFE","uuid":"80ecf5bc-dc3f-40f9-aa80-417a637c70d4","utc":"2026-11-19T00:02:19.024000Z","aedt":"2026-11-19 11:02:19 AEDT","aest":"2026-11-19 10:02:19 AEST","date":"2026-11-19","cloud":11.6,"platform":"sentinel-2b","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(2ccd4fd1-1254-40de-a1ed-f9c99a8e5c8f)/$value"},{"id":"S2B_MSIL2A_20261119T000219_N0513_R030_T55HES_20261119T023555","product":"S2B_MSIL2A_20261119T000219_N0513_R030_T55HES_20261119T023555.SAFE","uuid":"a78fff27-0be8-4bfc-93f0-285b46a33b41","utc":"2026-11-19T00:02:19.024000Z","aedt":"2026-11-19 11:02:19 AEDT","aest":"2026-11-19 10:02:19 AEST","date":"2026-11-19","cloud":14.2,"platform":"sentinel-2b","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(78dc2200-4a19-4dbc-bfb5-2deceb8a9a52)/$value"},{"id":"S2B_MSIL2A_20261119T000219_N0513_R030_T55GFR_20261119T023555","product":"S2B_MSIL2A_20261119T000219_N0513_R030_T55GFR_20261119T023555.SAFE","uuid":"dfe90397-de16-4104-a5f7-d60ae060f072","utc":"2026-11-19T00:02:19.024000Z","aedt":"2026-11-19 11:02:19 AEDT","aest":"2026-11-19 10:02:19 AEST","date":"2026-11-19","cloud":23.02,"platform":"sentinel-2b","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(4d453cbe-249b-43b9-80ab-a50e308036b5)/$value"},{"id":"S2B_MSIL2A_20261119T000219_N0513_R030_T55GER_20261119T023555","product":"S2B_MSIL2A_20261119T000219_N0513_R030_T55GER_20261119T023555.SAFE","uuid":"9f85ad4f-ffa2-4f7f-a8e0-23b1166069a4","utc":"2026-11-19T00:02:19.024000Z","aedt":"2026-11-19 11:02:19 AEDT","aest":"2026-11-19 10:02:19 AEST","date":"2026-11-19","cloud":18.71,"platform":"sentinel-2b","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(99e3f75d-ff1a-4825-87a7-c48ef9886719)/$value"},{"id":"S2B_MSIL2A_20261122T001109_N0513_R073_T55HES_20261122T032520","product":"S2B_MSIL2A_20261122T001109_N0513_R073_T55HES_20261122T032520.SAFE","uuid":"076437f1-8a29-401a-9fd0-c30beedad8c1","utc":"2026-11-22T00:11:09.024000Z","aedt":"2026-11-22 11:11:09 AEDT","aest":"2026-11-22 10:11:09 AEST","date":"2026-11-22","cloud":99.95,"platform":"sentinel-2b","orbit":73,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,147.94039609467794,-38.84336524392556],"isl":0.0125,"north":0.0125,"nodata":37.94,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(1672f11f-743f-459d-a900-7b0879691a72)/$value"},{"id":"S2C_MSIL2A_20261124T000221_N0513_R030_T55HFS_20261124T021947","product":"S2C_MSIL2A_20261124T000221_N0513_R030_T55HFS_20261124T021947.SAFE","uuid":"b1e82a94-5210-47a8-ac80-fca0a23dff94","utc":"2026-11-24T00:02:21.025000Z","aedt":"2026-11-24 11:02:21 AEDT","aest":"2026-11-24 10:02:21 AEST","date":"2026-11-24","cloud":7.58,"platform":"sentinel-2c","orbit":30,"tile":"T55HFS","bbox":[148.15228180116318,-39.83196015332626,149.45098759276271,-38.82345213088932],"isl":0.03,"north":0.0195,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(abef8f68-790a-4487-aed4-418b7285d3d7)/$value"},{"id":"S2C_MSIL2A_20261124T000221_N0513_R030_T55HES_20261124T021947","product":"S2C_MSIL2A_20261124T000221_N0513_R030_T55HES_20261124T021947.SAFE","uuid":"97da5373-875a-48eb-a8de-926f66b75951","utc":"2026-11-24T00:02:21.025000Z","aedt":"2026-11-24 11:02:21 AEDT","aest":"2026-11-24 10:02:21 AEST","date":"2026-11-24","cloud":10.43,"platform":"sentinel-2c","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-38.84160810885508],"isl":0.0597,"north":0.0597,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(f5627ef8-27aa-4d5b-a14e-ed6d43a67deb)/$value"},{"id":"S2C_MSIL2A_20261124T000221_N0513_R030_T55GFR_20261124T021947","product":"S2C_MSIL2A_20261124T000221_N0513_R030_T55GFR_20261124T021947.SAFE","uuid":"5447d064-244f-4900-a96f-ba96a19e6ce2","utc":"2026-11-24T00:02:21.025000Z","aedt":"2026-11-24 11:02:21 AEDT","aest":"2026-11-24 10:02:21 AEST","date":"2026-11-24","cloud":3.22,"platform":"sentinel-2c","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(1d571931-cbaf-476f-bd68-59221ad67fcb)/$value"},{"id":"S2C_MSIL2A_20261124T000221_N0513_R030_T55GER_20261124T021947","product":"S2C_MSIL2A_20261124T000221_N0513_R030_T55GER_20261124T021947.SAFE","uuid":"f141ae3b-6be5-4baa-bf77-26d7a6484550","utc":"2026-11-24T00:02:21.025000Z","aedt":"2026-11-24 11:02:21 AEDT","aest":"2026-11-24 10:02:21 AEST","date":"2026-11-24","cloud":6.56,"platform":"sentinel-2c","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(5a55f200-94d1-4f84-a384-f9853425ba84)/$value"},{"id":"S2C_MSIL2A_20261127T001111_N0513_R073_T55HES_20261127T035304","product":"S2C_MSIL2A_20261127T001111_N0513_R073_T55HES_20261127T035304.SAFE","uuid":"181aca48-d3e4-4622-923a-858afed4ba3c","utc":"2026-11-27T00:11:11.025000Z","aedt":"2026-11-27 11:11:11 AEDT","aest":"2026-11-27 10:11:11 AEST","date":"2026-11-27","cloud":90.07,"platform":"sentinel-2c","orbit":73,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,147.9408856845334,-38.843362593290166],"isl":0.0125,"north":0.0125,"nodata":37.82,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(ab9e9ebe-5fc2-42eb-be1d-ef34d23124e3)/$value"},{"id":"S2B_MSIL2A_20261129T000229_N0513_R030_T55HFS_20261129T023526","product":"S2B_MSIL2A_20261129T000229_N0513_R030_T55HFS_20261129T023526.SAFE","uuid":"2ab6f6d5-d338-461b-b7fc-f312df29d0aa","utc":"2026-11-29T00:02:29.024000Z","aedt":"2026-11-29 11:02:29 AEDT","aest":"2026-11-29 10:02:29 AEST","date":"2026-11-29","cloud":35.83,"platform":"sentinel-2b","orbit":30,"tile":"T55HFS","bbox":[148.16117019664594,-39.83196015332626,149.45098759276271,-39.380301654027214],"isl":0.0289,"north":0.0183,"nodata":68.11,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(0a3b1229-90ec-47bd-86c8-085cb72875d9)/$value"},{"id":"S2B_MSIL2A_20261129T000229_N0513_R030_T55HES_20261129T023526","product":"S2B_MSIL2A_20261129T000229_N0513_R030_T55HES_20261129T023526.SAFE","uuid":"c7afbf4e-ed8a-49ee-b964-640407fb37c3","utc":"2026-11-29T00:02:29.024000Z","aedt":"2026-11-29 11:02:29 AEDT","aest":"2026-11-29 10:02:29 AEST","date":"2026-11-29","cloud":87.06,"platform":"sentinel-2b","orbit":30,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,148.28290576950496,-39.1704870087077],"isl":0.0597,"north":0.0597,"nodata":44.35,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(747427a6-f377-413d-86b3-356e2ae3812c)/$value"},{"id":"S2B_MSIL2A_20261129T000229_N0513_R030_T55GFR_20261129T023526","product":"S2B_MSIL2A_20261129T000229_N0513_R030_T55GFR_20261129T023526.SAFE","uuid":"191d70eb-2517-4051-bd87-824a95709705","utc":"2026-11-29T00:02:29.024000Z","aedt":"2026-11-29 11:02:29 AEDT","aest":"2026-11-29 10:02:29 AEST","date":"2026-11-29","cloud":54.21,"platform":"sentinel-2b","orbit":30,"tile":"T55GFR","bbox":[148.1671488353002,-40.732886160028826,149.48371490902625,-39.72391172209524],"isl":0.1056,"north":0.0367,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(59bdec84-e364-4a14-b65c-56fd34dcec94)/$value"},{"id":"S2B_MSIL2A_20261129T000229_N0513_R030_T55GER_20261129T023526","product":"S2B_MSIL2A_20261129T000229_N0513_R030_T55GER_20261129T023526.SAFE","uuid":"08df489a-715f-45e5-98fd-cce42859cac1","utc":"2026-11-29T00:02:29.024000Z","aedt":"2026-11-29 11:02:29 AEDT","aest":"2026-11-29 10:02:29 AEST","date":"2026-11-29","cloud":77.8,"platform":"sentinel-2b","orbit":30,"tile":"T55GER","bbox":[146.9997631242745,-40.73896176938511,148.30005152247992,-39.74265571540028],"isl":0.2148,"north":0.1158,"nodata":0.0,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(ceecb39a-8034-41b3-973e-85738e30fda9)/$value"},{"id":"S2A_MSIL2A_20261129T001241_N0513_R073_T55HES_20261129T025502","product":"S2A_MSIL2A_20261129T001241_N0513_R073_T55HES_20261129T025502.SAFE","uuid":"ba35ecfe-f282-4fd3-b79d-2e704b202882","utc":"2026-11-29T00:12:41.024000Z","aedt":"2026-11-29 11:12:41 AEDT","aest":"2026-11-29 10:12:41 AEST","date":"2026-11-29","cloud":96.23,"platform":"sentinel-2a","orbit":73,"tile":"T55HES","bbox":[146.99976624936565,-39.83784633114039,147.94218130544127,-38.843355578809394],"isl":0.0127,"north":0.0127,"nodata":37.56,"thumb":"https://zipper.creodias.eu/odata/v1/Assets(6768e89c-4523-4d3a-8a30-b8fd471d2af0)/$value"}]</script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet-side-by-side@2.2.0/leaflet-side-by-side.min.js"></script>
+  <script>
+  (function () {
+    "use strict";
+
+    const BBOX = [147.70, -40.30, 148.45, -39.65];
+    const BASELINE = "2026-10-30";
+    const CATALOGUE_START = "2026-10-20";
+    const ISLAND = { center: [-39.9968, 148.0894], zoom: 10 };
+    const NORTH = { center: [-39.84, 147.90], zoom: 11 };
+    const EVAC = { center: [-40.1229562, 148.0167511], zoom: 16 };
+    const STORAGE_NOTES = "flinders-fire-tracker-notes-v1";
+    const STORAGE_PASSES = "flinders-fire-tracker-extra-passes-v1";
+
+    const PLACES = [
+      { name: "Palana", lat: -39.75883, lon: 147.8695, kind: "community",
+        note: "Hamlet on the north coast (OpenStreetMap). A Watch and Act, later Advice, applied to Palana and surrounds during the fire." },
+      { name: "Killiecrankie", lat: -39.8382576, lon: 147.834715, kind: "community",
+        note: "Hamlet (OpenStreetMap). TFS Watch and Act on 29 Nov 2026: Killiecrankie, Mt Killiecrankie Recreation Area, Mt Boyes, Carnacs Flat and surrounds — not safe to return. On 25 Nov, Killiecrankie Beach was named a place of last resort." },
+      { name: "Killiecrankie Beach / Bay", lat: -39.82768, lon: 147.83726, kind: "landmark",
+        note: "Killiecrankie Bay, OpenStreetMap. Named by TFS on 25 Nov 2026 as a place of last resort when it was too late to leave Killiecrankie, Leeka and Mount Tanner." },
+      { name: "Mount Killiecrankie", lat: -39.8113329, lon: 147.8613665, kind: "landmark",
+        note: "Peak (OpenStreetMap)." },
+      { name: "Leeka", lat: -39.89803, lon: 147.79126, kind: "community",
+        note: "Hamlet (OpenStreetMap). Grouped with Pine Scrub and Mount Tanner in the 29 Nov TFS Watch and Act — not safe to return." },
+      { name: "Mount Tanner", lat: -39.8818453, lon: 147.8240394, kind: "landmark",
+        note: "Peak (OpenStreetMap). Included in the Pine Scrub, Leeka & Mount Tanner Watch and Act." },
+      { name: "West End Road (Pine Scrub / Leeka area)", lat: -39.8957975, lon: 147.8498637, kind: "community",
+        note: "OpenStreetMap centreline of West End Road, Leeka. Pine Scrub is not mapped as its own locality in OSM; TFS groups Pine Scrub with Leeka and Mount Tanner. A residence at 647 West End Road, Leeka is publicly advertised as Pine Scrub Beach House — this pin is the road, not that building." },
+      { name: "Boat Harbour Road", lat: -39.8571037, lon: 147.830912, kind: "community",
+        note: "OpenStreetMap centreline of the unclassified Boat Harbour Road west of Killiecrankie. Named as a TFS priority area on 29 Nov 2026. This is the road, not a separately mapped town." },
+      { name: "Mount Boyes", lat: -39.86016, lon: 147.92022, kind: "landmark",
+        note: "Peak (OpenStreetMap). Included with Carnacs Flat in the 29 Nov Watch and Act." },
+      { name: "Carnacs Flat", lat: -39.90403, lon: 147.96754, kind: "community",
+        note: "Locality (OpenStreetMap), in the Memana area. Watch and Act with Mt Boyes and Killiecrankie on 29 Nov 2026." },
+      { name: "Wingaroo", lat: -39.8551255, lon: 148.0117235, kind: "community",
+        note: "OpenStreetMap isolated dwelling / locality. TFS Advice for Wingaroo and surrounds on 29 Nov 2026." },
+      { name: "Withers Hill", lat: -39.78772, lon: 147.94894, kind: "landmark",
+        note: "Peak (OpenStreetMap). TFS Advice for Withers Hill & Arthurs Creek — avoid the area (29 Nov 2026)." },
+      { name: "Whitemark — evacuation centre", lat: -40.1229562, lon: 148.0167511, kind: "evac",
+        note: "Flinders Arts and Entertainment Centre, 9 Patrick Street, Whitemark — confirmed by Flinders Council and TFS as the evacuation and community information centre. The pin is the OpenStreetMap centreline of Patrick Street (the building itself is not separately mapped). Travel only if it is safe to do so." },
+      { name: "Lady Barron", lat: -40.2114066, lon: 148.2420655, kind: "community",
+        note: "Village on the south of the island (OpenStreetMap), away from the northern fire area." },
+      { name: "Ranga", lat: -40.16473, lon: 148.11222, kind: "community",
+        note: "Hamlet (OpenStreetMap), south of the fire area." },
+      { name: "24 Nov Firewatch detection", lat: -39.7736, lon: 147.9501, kind: "detection",
+        note: "Published Firewatch detection point for 24 November 2026 (−39.7736, 147.9501), near Withers Hill. This is a hotspot / detection location, not a town." }
+    ];
+
+    /* Indicative only — convex-ish hull around named northern warning areas. NOT a TFS perimeter. */
+    const INDICATIVE_ZONE = [
+      [-39.735, 147.855],
+      [-39.745, 147.930],
+      [-39.770, 147.985],
+      [-39.820, 148.025],
+      [-39.880, 148.035],
+      [-39.920, 147.990],
+      [-39.925, 147.900],
+      [-39.915, 147.800],
+      [-39.895, 147.760],
+      [-39.850, 147.755],
+      [-39.805, 147.790],
+      [-39.750, 147.825],
+      [-39.735, 147.855]
+    ];
+
+    const MILESTONES = [
+      {
+        date: "2026-11-19",
+        title: "Ignition — northern Flinders Island",
+        body: "The bushfire is reported to have started on Thursday 19 November 2026, believed to be from a lightning strike, east of Palana Road around lunchtime (AEDT). Parks and Wildlife and TFS later said it remained relatively stationary for several days. The Sentinel-2 pass at 11:02 AEDT this morning is likely before a lunchtime start, so treat it as a near-ignition reference, not a confirmed fire image.",
+        source: "Pulse Tasmania, 25 Nov 2026, quoting PWS/TFS; The Examiner, 29 Nov 2026.",
+        href: "https://pulsetasmania.com.au/news/emergency-warning-issued-as-bushfire-spreads-on-flinders-island/"
+      },
+      {
+        date: "2026-11-23",
+        title: "Containment lines breached in strong westerlies",
+        body: "A strong westerly cold front (winds later described as 70–80 km/h) pushed the fire towards the east coast and through containment lines on Monday 23 November, after several quieter days.",
+        source: "PWS incident controller Chris Emms, quoted by Pulse Tasmania, 24–25 Nov 2026."
+      },
+      {
+        date: "2026-11-24",
+        title: "About 3,000 hectares; Palana Watch and Act",
+        body: "By Tuesday 24 November the fire had burned about 3,000 hectares after breaking containment the day before. Residents of Palana were told to leave if they were not prepared. A Watch and Act covered Palana / Palana Road, North East River Road and surrounding areas. This is also the clearest Sentinel-2 overpass of the fire period (about 11:02 AEDT, typically 3–10% cloud on the main tiles).",
+        source: "Pulse Tasmania, 24 Nov 2026, 1:48 pm, quoting PWS Chris Emms; ABC Northern Tasmania briefing, 24 Nov 2026.",
+        href: "https://pulsetasmania.com.au/news/lightning-sparked-bushfire-on-flinders-island-grows-to-3000-hectares/"
+      },
+      {
+        date: "2026-11-25",
+        title: "Rapid spread, emergency warnings, and evacuations",
+        body: "ABC Emergency recorded 3,636.7 ha at a 7:40 am AEDT Palana Watch and Act. TFS incident controller Steven Richardson later said the fire had been about 1,500 ha the previous night and was “in excess of 3,000 to 4,000 hectares” on Wednesday afternoon, with a front about 10 km wide pushed south-west by 20–30 km/h north-easterlies. The fire crossed Palana Road in several places. Emergency warnings were issued for Leeka and Mount Tanner; people in and around Killiecrankie, Leeka and Mount Tanner were told it was too late to leave, with Killiecrankie Beach a place of last resort. Nine people, a dog and a wombat were evacuated from West End Beach by police boat. Public incident feeds later the same day listed much larger mapped areas (Hipponics recorded 12,965 ha against a Carnacs Flat emergency warning), reflecting how quickly the mapped fire grew.",
+        source: "ABC Emergency, 25 Nov 2026; Pulse Tasmania, 25 Nov 2026; Hipponics Firewatch listing for Carnacs Flat.",
+        href: "https://pulsetasmania.com.au/news/emergency-warning-issued-as-bushfire-spreads-on-flinders-island/"
+      },
+      {
+        date: "2026-11-26",
+        title: "Mapped area rises through the mid-teens of thousands of hectares",
+        body: "Public fire-feed snapshots compiled by Hipponics for 26 November show listed sizes in the range of about 14,301 to 14,996 hectares under several northern Flinders place-names (Killiecrankie, Boat Harbour Road, Carnacs Flat and others). Treat these as contemporaneous feed figures, not a single official total.",
+        source: "Hipponics Firewatch contemporaneous Tasmania feed listings, 26 Nov 2026."
+      },
+      {
+        date: "2026-11-27",
+        title: "About 15,320 hectares by noon; cloudy Sentinel-2 pass",
+        body: "The Examiner reported that as of noon on 27 November about 15,320 hectares had been burnt. The day’s Sentinel-2 overpass (11:11 AEDT) only clips the western/northern edge of tile T55HES and is about 90% cloudy, so it is a poor mapping pass. TFS later said Friday was a better day than feared and crews held the fire back from properties at Pine Scrub and Leeka.",
+        source: "The Examiner, updated 29 Nov 2026; ABC News, 28 Nov 2026.",
+        href: "https://www.examiner.com.au/story/9399230/flinders-island-bushfire-warnings-upgraded-as-fire-spreads/"
+      },
+      {
+        date: "2026-11-28",
+        title: "Peak reported area 16,134 hectares; rain not enough to put the fire out",
+        body: "Authorities said the fire had destroyed 16,134 hectares as of Saturday 28 November. The Department of Police, Fire and Emergency Management confirmed that figure and that the fire remained out of control. Rain was falling over Tasmania, but the Flinders Island Airport gauge had only about 1 mm since midnight, which TFS said would not extinguish the blaze and could hinder back-burning. Several areas remained not safe to return. A community meeting was held at 2 pm at the Whitemark evacuation centre.",
+        source: "ABC News, 28 Nov 2026; 7NEWS, 28 Nov 2026.",
+        href: "https://www.abc.net.au/news/2026-11-28/flinders-island-tasmania-bushfire-threat-ongoing-despite-rain/107437676"
+      },
+      {
+        date: "2026-11-29",
+        title: "Conditions improve; about 15,902 ha listed; nine structures",
+        body: "TFS incident controller Tony Wood said the fire remained active but crews had made significant progress over 48 hours, stopping a major run toward homes in Pine Scrub. Several homes were believed saved; current assessments indicated approximately nine structures damaged or destroyed. Priority areas were Pine Scrub, Boat Harbour Road and the northern fireground. Roads would stay closed until travel was safe. A TFS/PWS incident listing on the evening of 29 November recorded 15,902.4 ha at Palana Road, Palana, still not under control (incident 047920-19112026). The hectare figure is slightly below the Saturday 16,134 ha report — mapping is often revised, so this may not mean the fire shrank. Watch and Act (not safe to return) remained for Killiecrankie / Mt Killiecrankie Recreation Area / Mt Boyes / Carnacs Flat, and for Pine Scrub, Leeka & Mount Tanner. Advice covered Palana, Wingaroo, Withers Hill & Arthurs Creek, and (from Saturday reporting) Emita, Wybalenna, Lughrata and surrounds. Two Sentinel-2 overpasses occurred mid-morning but were mostly cloudy on the main island tiles.",
+        source: "The Examiner, 29 Nov 2026 12:12 pm; Beaumaris Weather / TFS listings, 29 Nov 2026 7:46–10:25 pm AEDT; Flinders Council evacuation-centre notice.",
+        href: "https://www.examiner.com.au/story/9399230/flinders-island-bushfire-warnings-upgraded-as-fire-spreads/"
+      }
+    ];
+
+    const GIBS = {
+      "gibs-n20": { layer: "VIIRS_NOAA20_CorrectedReflectance_TrueColor", attr: "NASA GIBS / NOAA-20 VIIRS", label: "NOAA-20 VIIRS" },
+      "gibs-n21": { layer: "VIIRS_NOAA21_CorrectedReflectance_TrueColor", attr: "NASA GIBS / NOAA-21 VIIRS", label: "NOAA-21 VIIRS" },
+      "gibs-modis": { layer: "MODIS_Terra_CorrectedReflectance_TrueColor", attr: "NASA GIBS / MODIS Terra", label: "MODIS Terra" },
+      "gibs-snpp": { layer: "VIIRS_SNPP_CorrectedReflectance_TrueColor", attr: "NASA GIBS / Suomi NPP VIIRS", label: "Suomi NPP VIIRS" }
+    };
+
+    function ymd(d) {
+      const z = (n) => String(n).padStart(2, "0");
+      return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate());
+    }
+    function parseYmd(s) {
+      const [y, m, d] = s.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+    function addDays(s, n) {
+      const d = parseYmd(s);
+      d.setDate(d.getDate() + n);
+      return ymd(d);
+    }
+    function todayLocal() { return ymd(new Date()); }
+    function maxDate() {
+      const t = todayLocal();
+      return t > "2026-10-30" ? t : "2026-10-30";
+    }
+    function dateDiff(a, b) {
+      return Math.round((parseYmd(b) - parseYmd(a)) / 86400000);
+    }
+    function escapeHtml(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">")
+        .replace(/"/g, """);
+    }
+    function platformLabel(p, id) {
+      if (p && /sentinel-2a/i.test(p) || (id && id.startsWith("S2A"))) return "Sentinel-2A";
+      if (p && /sentinel-2b/i.test(p) || (id && id.startsWith("S2B"))) return "Sentinel-2B";
+      if (p && /sentinel-2c/i.test(p) || (id && id.startsWith("S2C"))) return "Sentinel-2C";
+      return p || "Sentinel-2";
+    }
+    function cloudClass(c) {
+      if (c == null) return "cloud";
+      if (c <= 20) return "clear";
+      if (c <= 60) return "part";
+      return "cloud";
+    }
+    function browserUrl(utc, layerId) {
+      const t = new Date(utc);
+      const from = new Date(t.getTime() - 3 * 60 * 1000).toISOString();
+      const to = new Date(t.getTime() + 3 * 60 * 1000).toISOString();
+      const params = new URLSearchParams({
+        zoom: "12",
+        lat: "-39.82",
+        lng: "147.92",
+        themeId: "DEFAULT-THEME",
+        datasetId: "S2_L2A_CDAS",
+        fromTime: from,
+        toTime: to,
+        layerId: layerId,
+        cloudCoverage: "100"
+      });
+      return "https://browser.dataspace.copernicus.eu/?" + params.toString();
+    }
+
+    /* ---------- data ---------- */
+    let products = [];
+    try { products = JSON.parse(document.getElementById("seed-json").textContent); }
+    catch (e) { products = []; }
+
+    function loadExtraPasses() {
+      try {
+        const extra = JSON.parse(localStorage.getItem(STORAGE_PASSES) || "[]");
+        if (Array.isArray(extra)) mergeProducts(extra);
+      } catch (e) { /* ignore */ }
+    }
+    function mergeProducts(list) {
+      const have = new Set(products.map((p) => p.id));
+      let added = 0;
+      list.forEach((p) => {
+        if (p && p.id && !have.has(p.id)) { products.push(p); have.add(p.id); added++; }
+      });
+      products.sort((a, b) => String(a.utc).localeCompare(String(b.utc)) || String(a.tile).localeCompare(String(b.tile)));
+      return added;
+    }
+    function groupPasses(list) {
+      const map = new Map();
+      list.forEach((p) => {
+        const k = String(p.utc).slice(0, 19);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(p);
+      });
+      return Array.from(map.entries()).map(([utc, tiles]) => {
+        tiles = tiles.slice().sort((a, b) => (b.north - a.north) || (b.isl - a.isl));
+        const main = tiles.find((t) => t.tile === "T55HES") || tiles.find((t) => t.tile === "T55GER") || tiles[0];
+        const minCloud = Math.min.apply(null, tiles.map((t) => t.cloud == null ? 999 : t.cloud));
+        return { utc, date: tiles[0].date, aedt: tiles[0].aedt, aest: tiles[0].aest, orbit: tiles[0].orbit, platform: tiles[0].platform, tiles, main, minCloud };
+      }).sort((a, b) => a.utc.localeCompare(b.utc));
+    }
+
+    loadExtraPasses();
+    let passes = groupPasses(products);
+
+    function loadNotes() {
+      try {
+        const n = JSON.parse(localStorage.getItem(STORAGE_NOTES) || "[]");
+        return Array.isArray(n) ? n : [];
+      } catch (e) { return []; }
+    }
+    function saveNotes(notes) { localStorage.setItem(STORAGE_NOTES, JSON.stringify(notes)); }
+    let notes = loadNotes();
+
+    /* ---------- map ---------- */
+    const map = L.map("map", {
+      center: NORTH.center,
+      zoom: NORTH.zoom,
+      minZoom: 8,
+      maxZoom: 16,
+      maxBounds: L.latLngBounds([-40.55, 147.40], [-39.50, 148.70]),
+      maxBoundsViscosity: 0.7
+    });
+
+    const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    });
+    const esri = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 17,
+      attribution: "Tiles &copy; Esri"
+    });
+
+    function gibsLayer(key, date) {
+      const g = GIBS[key];
+      return L.tileLayer(
+        "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/" + g.layer + "/default/" + date + "/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpeg",
+        { maxNativeZoom: 9, maxZoom: 16, attribution: g.attr, errorTileUrl: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" }
+      );
+    }
+    function thermalLayer(which, date) {
+      return L.tileLayer.wms("https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi", {
+        layers: which === "night" ? "VIIRS_NOAA20_Thermal_Anomalies_375m_Night" : "VIIRS_NOAA20_Thermal_Anomalies_375m_Day",
+        format: "image/png",
+        transparent: true,
+        version: "1.1.1",
+        time: date,
+        attribution: "NASA GIBS / FIRMS NOAA-20 VIIRS 375 m",
+        opacity: 0.95
+      });
+    }
+
+    const placeLayer = L.layerGroup();
+    const zoneLayer = L.layerGroup();
+    let base = null, compareLeft = null, compareCtrl = null, hotDayLayer = null, hotNightLayer = null;
+    let currentDate = null;
+    let probing = false;
+
+    function pinIcon(color, glyph) {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="40" viewBox="0 0 28 40"><path fill="' + color + '" stroke="#111" stroke-width="1.2" d="M14 1C7.4 1 2 6.4 2 13c0 9.3 12 25 12 25s12-15.7 12-25C26 6.4 20.6 1 14 1z"/><text x="14" y="16" text-anchor="middle" font-size="11" font-family="Arial" fill="#111" font-weight="700">' + glyph + "</text></svg>";
+      return L.icon({ iconUrl: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg), iconSize: [28, 40], iconAnchor: [14, 39], popupAnchor: [0, -34] });
+    }
+    const icons = {
+      community: pinIcon("#ea580c", "•"),
+      landmark: pinIcon("#14b8a6", "▲"),
+      evac: pinIcon("#3b82f6", "E"),
+      detection: pinIcon("#facc15", "!")
+    };
+
+    PLACES.forEach((p) => {
+      const m = L.marker([p.lat, p.lon], { icon: icons[p.kind] || icons.community, title: p.name });
+      m.bindPopup("<div class='pin-label'>" + escapeHtml(p.name) + "</div><div>" + escapeHtml(p.note) + "</div><div class='src' style='margin-top:6px;color:#a8a29e;font-size:12px'>" + p.lat.toFixed(5) + ", " + p.lon.toFixed(5) + "</div>");
+      placeLayer.addLayer(m);
+    });
+    const zone = L.polygon(INDICATIVE_ZONE, {
+      color: "#f97316", weight: 2, dashArray: "6 5", fillColor: "#ea580c", fillOpacity: 0.12
+    }).bindPopup("<strong>Indicative northern impact area</strong><p>Drawn only as context around communities named in public TFS warnings and news reports (Palana, Killiecrankie, Leeka, Mount Tanner, Pine Scrub / West End Road, Boat Harbour Road, Mount Boyes, Carnacs Flat, Withers Hill). This is <em>not</em> an official Tasmania Fire Service fire perimeter or a statement of where it is safe to be.</p>");
+    zoneLayer.addLayer(zone);
+    placeLayer.addTo(map);
+
+    function setStatus(ok, text) {
+      const el = document.getElementById("imgStatus");
+      const tx = document.getElementById("imgStatusText");
+      el.classList.remove("warn", "err");
+      if (ok === "warn") el.classList.add("warn");
+      if (ok === "err") el.classList.add("err");
+      tx.textContent = text;
+    }
+
+    function probeGibs(key, date) {
+      const g = GIBS[key];
+      if (!g) return Promise.resolve(true);
+      const url = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/" + g.layer + "/default/" + date + "/GoogleMapsCompatible_Level9/8/158/233.jpeg";
+      return fetch(url, { method: "GET", cache: "no-cache" }).then((r) => r.ok).catch(() => false);
+    }
+
+    function removeBase() {
+      if (compareCtrl && map.removeControl) {
+        try { map.removeControl(compareCtrl); } catch (e) {}
+        compareCtrl = null;
+      }
+      [base, compareLeft].forEach((ly) => { if (ly && map.hasLayer(ly)) map.removeLayer(ly); });
+      base = compareLeft = null;
+    }
+
+    function applyThermal(date) {
+      [hotDayLayer, hotNightLayer].forEach((ly) => { if (ly && map.hasLayer(ly)) map.removeLayer(ly); });
+      hotDayLayer = hotNightLayer = null;
+      if (document.getElementById("hotDay").checked) {
+        hotDayLayer = thermalLayer("day", date).addTo(map);
+      }
+      if (document.getElementById("hotNight").checked) {
+        hotNightLayer = thermalLayer("night", date).addTo(map);
+      }
+    }
+
+    function applyZone() {
+      if (document.getElementById("showZone").checked) zoneLayer.addTo(map);
+      else if (map.hasLayer(zoneLayer)) map.removeLayer(zoneLayer);
+    }
+
+    async function setMapDate(date, fromUi) {
+      currentDate = date;
+      if (!fromUi) {
+        document.getElementById("datePick").value = date;
+        document.getElementById("dateRange").value = String(dateDiff(BASELINE, date));
+      }
+      document.getElementById("dayLabel").textContent = formatDayLabel(date);
+      document.getElementById("noteDate").value = date;
+      syncQuery(date);
+      renderPasses();
+
+      const key = document.getElementById("baseLayer").value;
+      const compare = document.getElementById("compare").checked;
+      removeBase();
+
+      if (key === "osm") {
+        base = osm.addTo(map);
+        setStatus(true, "OpenStreetMap");
+      } else if (key === "esri") {
+        base = esri.addTo(map);
+        setStatus("warn", "ESRI latest imagery (not date-matched)");
+      } else {
+        setStatus("warn", "Checking " + GIBS[key].label + " for " + date + "…");
+        let useKey = key;
+        let ok = await probeGibs(useKey, date);
+        if (!ok) {
+          const fallbacks = ["gibs-n20", "gibs-n21", "gibs-modis", "gibs-snpp"].filter((k) => k !== key);
+          for (const fb of fallbacks) {
+            if (await probeGibs(fb, date)) { useKey = fb; ok = true; break; }
+          }
+        }
+        if (!ok) {
+          base = esri.addTo(map);
+          setStatus("err", "No NASA daily tile for " + date + " yet — showing ESRI latest");
+        } else if (compare && date !== BASELINE) {
+          const leftOk = await probeGibs(useKey, BASELINE);
+          compareLeft = gibsLayer(useKey, BASELINE).addTo(map);
+          base = gibsLayer(useKey, date).addTo(map);
+          if (typeof L.control.sideBySide === "function") {
+            compareCtrl = L.control.sideBySide(compareLeft, base).addTo(map);
+            setStatus(ok ? true : "warn", (useKey !== key ? GIBS[useKey].label + " (fallback). " : "") + "Compare: left 30 Oct, right " + date);
+          } else {
+            setStatus("warn", "Swipe compare unavailable — showing " + date + ". Uncheck Compare to stay here, or jump to 30 Oct.");
+          }
+          if (!leftOk) setStatus("warn", "30 Oct layer may be incomplete for this sensor");
+        } else {
+          base = gibsLayer(useKey, date).addTo(map);
+          const fb = useKey !== key ? " — fell back from " + GIBS[key].label : "";
+          const cmp = compare && date === BASELINE ? " (already on the 30 Oct baseline)" : "";
+          setStatus(true, GIBS[useKey].label + " for " + date + fb + cmp);
+        }
+      }
+      applyThermal(date);
+      applyZone();
+      if (placeLayer) placeLayer.addTo(map);
+    }
+
+    function formatDayLabel(date) {
+      const d = parseYmd(date);
+      const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+      const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      const tag = date === BASELINE ? " · pre-fire" : (date === "2026-11-24" ? " · clearest fire pass" : (date === todayLocal() ? " · today" : ""));
+      return days[d.getDay()] + " " + d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear() + tag;
+    }
+
+    function initScrubber() {
+      const max = maxDate();
+      const n = dateDiff(BASELINE, max);
+      const range = document.getElementById("dateRange");
+      const pick = document.getElementById("datePick");
+      range.max = String(n);
+      pick.max = max;
+      pick.min = BASELINE;
+      const qDate = (new URLSearchParams(location.search).get("date") || "").slice(0, 10);
+      let start = todayLocal();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(qDate) && qDate >= BASELINE && qDate <= max) start = qDate;
+      if (start < BASELINE) start = BASELINE;
+      if (start > max) start = max;
+      range.value = String(dateDiff(BASELINE, start));
+      pick.value = start;
+      document.getElementById("noteDate").max = max;
+    }
+    function syncQuery(date) {
+      try {
+        const u = new URL(location.href);
+        u.searchParams.set("date", date);
+        history.replaceState(null, "", u);
+      } catch (e) {}
+    }
+
+    /* ---------- UI: passes & log ---------- */
+    function passCard(p) {
+      const best = p.date === "2026-11-24" && Number(p.orbit) === 30;
+      const baseline = p.date === BASELINE && Number(p.orbit) === 30;
+      const badge = best ? " · best clear fire-period pass" : (baseline ? " · pre-fire baseline" : "");
+      const limited = p.tiles.length === 1 && p.tiles[0].tile === "T55HES" && (p.tiles[0].nodata || 0) > 20;
+      const tiles = p.tiles.map((t) => {
+        return "<span class='tile " + cloudClass(t.cloud) + "' title='Island overlap " + t.isl + ", north overlap " + t.north + (t.nodata != null ? ", nodata " + t.nodata + "%" : "") + "'>" + escapeHtml(t.tile) + " · " + (t.cloud != null ? t.cloud.toFixed(1) + "%" : "?") + " cloud</span>";
+      }).join("");
+      const thumbs = p.tiles.filter((t) => t.thumb).slice(0, 4).map((t) => {
+        return "<a href='" + escapeHtml(t.thumb) + "' target='_blank' rel='noopener'><img src='" + escapeHtml(t.thumb) + "' alt='Quicklook " + escapeHtml(t.tile) + "' loading='lazy'></a>";
+      }).join("");
+      const sat = platformLabel(p.platform, p.main && p.main.id);
+      return "<article class='pass" + (best ? " best" : "") + "' data-date='" + p.date + "' data-utc='" + escapeHtml(p.utc) + "'>" +
+        "<div class='when'>" + escapeHtml(p.aedt.replace(" AEDT", "")) + " AEDT" + badge + "</div>" +
+        "<div class='sub'>" + escapeHtml(p.aest) + " · " + sat + " · relative orbit R" + String(p.orbit).padStart(3, "0") +
+        (limited ? " · limited western/northern clip only (high nodata)" : "") + "</div>" +
+        "<div class='tiles'>" + tiles + "</div>" +
+        (thumbs ? "<div class='thumb-row'>" + thumbs + "</div>" : "") +
+        "<div class='pass-actions'>" +
+          "<a class='btn small primary' target='_blank' rel='noopener' href='" + escapeHtml(browserUrl(p.utc, "1_TRUE_COLOR")) + "'>True Colour</a>" +
+          "<a class='btn small sea' target='_blank' rel='noopener' href='" + escapeHtml(browserUrl(p.utc, "6-SWIR")) + "'>SWIR burn scar</a>" +
+          "<button type='button' class='btn small' data-show-date='" + p.date + "'>View this day on the map</button>" +
+        "</div></article>";
+    }
+    function renderPasses() {
+      passes = groupPasses(products);
+      const host = document.getElementById("passList");
+      if (!passes.length) { host.innerHTML = "<p class='help'>No passes loaded.</p>"; return; }
+      const date = currentDate || (document.getElementById("datePick") && document.getElementById("datePick").value) || "";
+      const onDay = passes.filter((p) => p.date === date);
+      const rest = passes.filter((p) => p.date !== date).slice().reverse();
+      const head = onDay.length
+        ? "<h3 style='margin-top:0'>On " + escapeHtml(date) + " — " + onDay.length + " pass" + (onDay.length > 1 ? "es" : "") + "</h3>" + onDay.map(passCard).join("") + "<h3>All other passes</h3>"
+        : "<p class='help'>No Sentinel-2 overpass is logged on " + escapeHtml(date) + ". Daily NASA imagery may still be available on the map. All catalogue passes are listed below.</p>";
+      host.innerHTML = head + rest.map(passCard).join("");
+      highlightPassesForDate(date);
+    }
+    function highlightPassesForDate(date) {
+      let first = null;
+      document.querySelectorAll(".pass").forEach((el) => {
+        const on = el.getAttribute("data-date") === date;
+        el.classList.toggle("selected", on);
+        if (on && !first) first = el;
+      });
+      if (first && first.scrollIntoView) {
+        try { first.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (e) { first.scrollIntoView(false); }
+      }
+    }
+
+    function renderLog() {
+      const items = [];
+      MILESTONES.forEach((m) => items.push({ sort: m.date + "T12:00:00", kind: "fire", date: m.date, title: m.title, body: m.body, source: m.source, href: m.href }));
+      passes.forEach((p) => {
+        const clouds = p.tiles.map((t) => t.tile + " " + (t.cloud != null ? t.cloud.toFixed(1) + "%" : "?")).join(", ");
+        items.push({
+          sort: p.utc,
+          kind: "sat",
+          date: p.date,
+          title: "Sentinel-2 pass — " + p.aedt,
+          body: platformLabel(p.platform, p.main && p.main.id) + ", orbit R" + String(p.orbit).padStart(3, "0") + ". Tile cloud cover: " + clouds + ".",
+          href: browserUrl(p.utc, "1_TRUE_COLOR"),
+          source: "Copernicus Data Space Ecosystem catalogue (S2MSI2A)."
+        });
+      });
+      notes.forEach((n) => {
+        items.push({
+          sort: n.ts || (n.date + "T20:00:00"),
+          kind: "note",
+          date: n.date || "",
+          title: "Community note" + (n.author ? " — " + n.author : ""),
+          body: n.text,
+          source: "Saved on this device " + (n.ts || "")
+        });
+      });
+      items.sort((a, b) => String(b.sort).localeCompare(String(a.sort)));
+      document.getElementById("logList").innerHTML = items.map((it) => {
+        const src = it.href
+          ? "<div class='src'><a href='" + escapeHtml(it.href) + "' target='_blank' rel='noopener'>" + escapeHtml(it.source || "Source") + "</a></div>"
+          : (it.source ? "<div class='src'>" + escapeHtml(it.source) + "</div>" : "");
+        return "<article class='log-item " + it.kind + "'><div class='k'>" + escapeHtml(it.kind === "fire" ? "Fire milestone" : it.kind === "sat" ? "Satellite pass" : "Observation") + " · " + escapeHtml(it.date) + "</div><div class='t'>" + escapeHtml(it.title) + "</div><p>" + escapeHtml(it.body) + "</p>" + src + "</article>";
+      }).join("");
+    }
+
+    /* ---------- live catalogue ---------- */
+    function stacToProduct(f) {
+      const p = f.properties || {};
+      const id = f.id || "";
+      const utc = p.start_datetime || p.datetime;
+      if (!utc || !id) return null;
+      const t = new Date(utc);
+      if (isNaN(t)) return null;
+      const aedt = new Date(t.getTime() + 11 * 3600 * 1000);
+      const aest = new Date(t.getTime() + 10 * 3600 * 1000);
+      function fmt(d, tz) {
+        const z = (n) => String(n).padStart(2, "0");
+        return d.getUTCFullYear() + "-" + z(d.getUTCMonth() + 1) + "-" + z(d.getUTCDate()) + " " + z(d.getUTCHours()) + ":" + z(d.getUTCMinutes()) + ":" + z(d.getUTCSeconds()) + " " + tz;
+      }
+      const parts = id.split("_");
+      const tile = parts.find((x) => /^T[0-9]{2}[A-Z]{3}$/.test(x)) || (p["grid:code"] || "").replace("MGRS-", "T");
+      const thumb0 = ((f.assets || {}).thumbnail || {}).href || "";
+      const thumb = thumb0.replace("https://datahub.creodias.eu", "https://zipper.creodias.eu");
+      const bbox = f.bbox || null;
+      function overlap(b, box) {
+        if (!b || b.length < 4) return 0;
+        const ix1 = Math.max(b[0], box[0]), iy1 = Math.max(b[1], box[1]);
+        const ix2 = Math.min(b[2], box[2]), iy2 = Math.min(b[3], box[3]);
+        if (ix2 <= ix1 || iy2 <= iy1) return 0;
+        return (ix2 - ix1) * (iy2 - iy1);
+      }
+      return {
+        id: id,
+        product: (p._private && p._private.product_name) || (id + ".SAFE"),
+        uuid: p._private && p._private.product_uuid,
+        utc: utc,
+        aedt: fmt(aedt, "AEDT"),
+        aest: fmt(aest, "AEST"),
+        date: fmt(aedt, "AEDT").slice(0, 10),
+        cloud: p["eo:cloud_cover"],
+        platform: p.platform,
+        orbit: p["sat:relative_orbit"],
+        tile: tile,
+        bbox: bbox,
+        isl: Math.round(overlap(bbox, [147.85, -40.22, 148.38, -39.70]) * 10000) / 10000,
+        north: Math.round(overlap(bbox, [147.85, -40.00, 148.30, -39.70]) * 10000) / 10000,
+        nodata: p.statistics && p.statistics.nodata,
+        thumb: thumb
+      };
+    }
+
+    async function fetchNewPasses(manual) {
+      const status = document.getElementById("apiStatus");
+      const latest = products.reduce((acc, p) => p.utc > acc ? p.utc : acc, "2026-10-20T00:00:00Z");
+      const start = latest.replace(/\.\d+Z$/, "Z");
+      status.textContent = manual ? "Querying the Copernicus catalogue…" : "Checking Copernicus for new Sentinel-2 passes…";
+      const url = "https://stac.dataspace.copernicus.eu/v1/search?collections=sentinel-2-l2a&bbox=" + BBOX.join(",") + "&datetime=" + encodeURIComponent(start + "/" + todayLocal() + "T23:59:59Z") + "&limit=200";
+      try {
+        const res = await fetch(url, { headers: { Accept: "application/geo+json, application/json" } });
+        if (!res.ok) throw new Error("Catalogue HTTP " + res.status);
+        const data = await res.json();
+        const feats = data.features || [];
+        const mapped = feats.map(stacToProduct).filter(Boolean);
+        const added = mergeProducts(mapped);
+        if (added) {
+          try { localStorage.setItem(STORAGE_PASSES, JSON.stringify(products.filter((p) => p.utc > latest))); } catch (e) {}
+          renderPasses();
+          renderLog();
+        }
+        const msg = added
+          ? "Found " + added + " new scene" + (added > 1 ? "s" : "") + " since " + start + " and added them to the log."
+          : "No new Sentinel-2 L2A scenes after " + start.slice(0, 19).replace("T", " ") + " UTC. Catalogue is up to date (" + feats.length + " scene(s) in the query window).";
+        status.textContent = msg;
+        return added;
+      } catch (err) {
+        status.textContent = "Could not reach the Copernicus catalogue (" + (err && err.message ? err.message : "network or CORS") + "). Pre-loaded passes remain available offline.";
+        return 0;
+      }
+    }
+
+    /* ---------- export / import ---------- */
+    function exportLog() {
+      const payload = {
+        version: 1,
+        title: "Flinders Island Fire Tracker archive",
+        exportedAt: new Date().toISOString(),
+        timezoneNote: "Sentinel sensing times are UTC; AEDT is UTC+11 (Tasmania in November), AEST is UTC+10.",
+        milestones: MILESTONES,
+        sentinel2Products: products,
+        observations: notes
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "flinders-island-fire-log-" + todayLocal() + ".json";
+      a.click();
+      URL.revokeObjectURL(a.href);
+      document.getElementById("ioStatus").textContent = "Exported " + products.length + " Sentinel-2 scenes, " + MILESTONES.length + " milestones and " + notes.length + " observation(s).";
+    }
+    function importLog(file) {
+      const status = document.getElementById("ioStatus");
+      const reader = new FileReader();
+      reader.onload = function () {
+        try {
+          const data = JSON.parse(reader.result);
+          let addedP = 0, addedN = 0;
+          const incomingP = data.sentinel2Products || data.products || data.passes || [];
+          if (Array.isArray(incomingP)) addedP = mergeProducts(incomingP);
+          const incomingN = data.observations || data.notes || [];
+          if (Array.isArray(incomingN)) {
+            const have = new Set(notes.map((n) => n.id || (n.ts + n.text)));
+            incomingN.forEach((n) => {
+              const id = n.id || (n.ts + n.text);
+              if (!have.has(id)) { notes.push(n); have.add(id); addedN++; }
+            });
+            saveNotes(notes);
+          }
+          try { localStorage.setItem(STORAGE_PASSES, JSON.stringify(products)); } catch (e) {}
+          renderPasses();
+          renderLog();
+          status.textContent = "Imported " + addedP + " new scene(s) and " + addedN + " new observation(s). Official milestones stay as published in this app.";
+        } catch (e) {
+          status.textContent = "That file could not be read as a Fire Tracker JSON export.";
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /* ---------- events ---------- */
+    document.getElementById("baseLayer").addEventListener("change", () => setMapDate(currentDate || todayLocal()));
+    ["hotDay", "hotNight", "showZone", "compare"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", () => setMapDate(currentDate || todayLocal()));
+    });
+    document.getElementById("datePick").addEventListener("change", (e) => {
+      const v = e.target.value;
+      if (v < BASELINE) { e.target.value = BASELINE; }
+      if (v > maxDate()) { e.target.value = maxDate(); }
+      document.getElementById("dateRange").value = String(dateDiff(BASELINE, e.target.value));
+      setMapDate(e.target.value, true);
+    });
+    document.getElementById("dateRange").addEventListener("input", (e) => {
+      const d = addDays(BASELINE, Number(e.target.value));
+      document.getElementById("datePick").value = d;
+      setMapDate(d, true);
+    });
+    document.getElementById("prevDay").addEventListener("click", () => {
+      const d = addDays(currentDate, -1);
+      if (d < BASELINE) return;
+      document.getElementById("datePick").value = d;
+      document.getElementById("dateRange").value = String(dateDiff(BASELINE, d));
+      setMapDate(d, true);
+    });
+    document.getElementById("nextDay").addEventListener("click", () => {
+      const d = addDays(currentDate, 1);
+      if (d > maxDate()) return;
+      document.getElementById("datePick").value = d;
+      document.getElementById("dateRange").value = String(dateDiff(BASELINE, d));
+      setMapDate(d, true);
+    });
+    document.querySelectorAll("[data-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        let d = btn.getAttribute("data-jump");
+        if (d === "today") d = todayLocal();
+        if (d < BASELINE) d = BASELINE;
+        if (d > maxDate()) d = maxDate();
+        document.getElementById("datePick").value = d;
+        document.getElementById("dateRange").value = String(dateDiff(BASELINE, d));
+        setMapDate(d, true);
+      });
+    });
+    document.getElementById("zoomIsland").addEventListener("click", () => map.setView(ISLAND.center, ISLAND.zoom));
+    document.getElementById("zoomNorth").addEventListener("click", () => map.setView(NORTH.center, NORTH.zoom));
+    document.getElementById("zoomEvac").addEventListener("click", () => map.setView(EVAC.center, EVAC.zoom));
+
+    document.getElementById("passList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-show-date]");
+      if (!btn) return;
+      const d = btn.getAttribute("data-show-date");
+      document.getElementById("datePick").value = d;
+      document.getElementById("dateRange").value = String(dateDiff(BASELINE, d));
+      setMapDate(d, true);
+    });
+
+    document.querySelectorAll(".tabs [data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tabs [data-tab]").forEach((b) => { b.classList.remove("active"); b.setAttribute("aria-selected", "false"); });
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        btn.setAttribute("aria-selected", "true");
+        document.getElementById("tab-" + btn.getAttribute("data-tab")).classList.add("active");
+      });
+    });
+
+    document.getElementById("checkPasses").addEventListener("click", () => fetchNewPasses(true));
+    document.getElementById("exportLog").addEventListener("click", exportLog);
+    document.getElementById("importLog").addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) importLog(e.target.files[0]);
+      e.target.value = "";
+    });
+    document.getElementById("noteForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = document.getElementById("noteText").value.trim();
+      if (!text) return;
+      notes.push({
+        id: "n-" + Date.now(),
+        ts: new Date().toISOString(),
+        author: document.getElementById("noteAuthor").value.trim(),
+        date: document.getElementById("noteDate").value || currentDate,
+        text: text
+      });
+      saveNotes(notes);
+      document.getElementById("noteText").value = "";
+      document.getElementById("ioStatus").textContent = "Note saved on this device.";
+      renderLog();
+      document.querySelector('[data-tab="log"]').click();
+    });
+
+    initScrubber();
+    renderPasses();
+    renderLog();
+    setMapDate(document.getElementById("datePick").value);
+    fetchNewPasses(false);
+  })();
+  </script>
+</body>
+</html>
